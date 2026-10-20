@@ -89,10 +89,12 @@ begin
 end;
 $$;
 
+drop trigger if exists profiles_touch on public.profiles;
 create trigger profiles_touch
   before update on public.profiles
   for each row execute function public.touch_updated_at();
 
+drop trigger if exists applications_touch on public.applications;
 create trigger applications_touch
   before update on public.applications
   for each row execute function public.touch_updated_at();
@@ -110,6 +112,7 @@ begin
 end;
 $$;
 
+drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
