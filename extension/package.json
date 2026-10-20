@@ -1,0 +1,14 @@
+{
+  "name": "job-desk-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --experimental-strip-types --test test/fill.test.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.5",
+    "esbuild": "^0.25.0",
+    "linkedom": "^0.18.12"
+  }
+}

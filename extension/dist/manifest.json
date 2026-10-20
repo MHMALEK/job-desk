@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "Job desk",
+  "version": "0.2.0",
+  "description": "Fill job applications from your Job desk profile. Form detection is from ApplyAI.",
+  "permissions": ["storage", "contextMenus"],
+  "host_permissions": [
+    "https://*.ashbyhq.com/*",
+    "https://*.lever.co/*",
+    "https://*.greenhouse.io/*",
+    "https://*.myworkdayjobs.com/*",
+    "https://*.smartrecruiters.com/*",
+    "http://localhost:3200/*",
+    "http://127.0.0.1:3200/*"
+  ],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": { "service_worker": "background/service_worker.js" },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_icon": { "48": "icons/icon48.png" }
+  },
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.ashbyhq.com/*",
+        "https://*.lever.co/*",
+        "https://*.greenhouse.io/*",
+        "https://*.myworkdayjobs.com/*",
+        "https://*.smartrecruiters.com/*"
+      ],
+      "js": [
+        "content_scripts/modal.js",
+        "content_scripts/ashby.js",
+        "content_scripts/lever.js",
+        "content_scripts/greenhouse.js",
+        "content_scripts/workday.js",
+        "content_scripts/generic.js",
+        "content_scripts/detector.js",
+        "content_scripts/track.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Job desk</title>
+    <style>
+      body { margin: 0; width: 280px; font: 13px/1.4 system-ui, sans-serif; color: #1c1917; background: #f6f4ef; }
+      main { padding: 14px; }
+      h1 { margin: 0; font-size: 15px; }
+      p { margin: 6px 0 0; color: #57534e; }
+      label { display: block; margin-top: 10px; }
+      input { width: 100%; box-sizing: border-box; margin-top: 4px; border: 1px solid #d6d3d1; border-radius: 8px; padding: 7px 8px; font: inherit; }
+      button { margin-top: 12px; width: 100%; border: 0; border-radius: 8px; background: #1f4d3a; color: white; padding: 8px 10px; font: inherit; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Job desk</h1>
+      <p>Create a token in Job desk Settings, then paste it here. Form detection reuses ApplyAI. Contact fields come from your Job desk profile.</p>
+      <form>
+        <label>Address <input id="apiBase" type="url" required value="http://localhost:3200" /></label>
+        <label>Token <input id="token" type="password" autocomplete="off" /></label>
+        <button type="submit">Save</button>
+      </form>
+      <p id="message"></p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>
