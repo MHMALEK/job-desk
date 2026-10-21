@@ -245,7 +245,13 @@ function contactValue(fieldName: string, profile: Profile) {
   const last = parts.length > 1 ? parts.slice(1).join(" ") : "";
   if (/first|given/.test(key) && /name/.test(key)) return first || null;
   if (/(last|family|surname)/.test(key) && /name/.test(key)) return last || null;
-  if (key === "name" || /full.?name|your.?name/.test(key)) return profile.name.trim() || null;
+  if (
+    key === "name" ||
+    /full.?name|your.?name|candidate.?name/.test(key) ||
+    (/(^|_)name$/.test(key) && !/(first|last|family|surname|company|user|file|user_?name)/.test(key))
+  ) {
+    return profile.name.trim() || null;
+  }
   if (/e-?mail/.test(key)) return profile.email || null;
   if (/phone|mobile|tel/.test(key)) return profile.phone || null;
   if (/linkedin/.test(key)) return profile.linkedin || null;

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Job desk",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Fill job applications from your Job desk profile. Form detection is from ApplyAI.",
   "permissions": ["storage", "contextMenus"],
   "host_permissions": [
@@ -10,8 +10,10 @@
     "https://*.greenhouse.io/*",
     "https://*.myworkdayjobs.com/*",
     "https://*.smartrecruiters.com/*",
+    "https://*.recruitee.com/*",
     "http://localhost:3200/*",
-    "http://127.0.0.1:3200/*"
+    "http://127.0.0.1:3200/*",
+    "https://job-desk-ochre.vercel.app/*"
   ],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "background": { "service_worker": "background/service_worker.js" },
@@ -27,7 +29,8 @@
         "https://*.lever.co/*",
         "https://*.greenhouse.io/*",
         "https://*.myworkdayjobs.com/*",
-        "https://*.smartrecruiters.com/*"
+        "https://*.smartrecruiters.com/*",
+        "https://*.recruitee.com/*"
       ],
       "js": [
         "content_scripts/modal.js",
@@ -35,6 +38,7 @@
         "content_scripts/lever.js",
         "content_scripts/greenhouse.js",
         "content_scripts/workday.js",
+        "content_scripts/recruitee.js",
         "content_scripts/generic.js",
         "content_scripts/detector.js",
         "content_scripts/track.js"

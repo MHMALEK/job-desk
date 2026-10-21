@@ -1,6 +1,6 @@
 # Job desk
 
-Hosted job application tracker plus a Chrome extension that fills Greenhouse, Lever, Ashby, Workday, and SmartRecruiters forms from your profile.
+Hosted job application tracker plus a Chrome extension that fills Greenhouse, Lever, Ashby, Workday, Recruitee, and SmartRecruiters forms from your profile.
 
 The form filler is [ApplyAI](https://github.com/muhammad-saadd/applyai) (MIT). Answers come from this app’s API. The extension does not click submit. After you submit on the job site, it marks that application **Applied**.
 
@@ -30,7 +30,7 @@ npm run build:extension
 1. In Job desk **Settings**, create a token.
 2. In Chrome, open `chrome://extensions`, turn on Developer mode, **Load unpacked**, select `extension/dist`.
 3. In the extension popup, set the address to `http://localhost:3200` and paste the token.
-4. Open a Greenhouse, Lever, or Ashby application → **Fill from profile** → review → attach your resume yourself → use the site’s submit button.
+4. Open a Greenhouse, Lever, Ashby, Workday, or Recruitee application → **Fill from profile** → review → attach your resume yourself → use the site’s submit button.
 
 ## What this is / is not
 

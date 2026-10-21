@@ -54,6 +54,7 @@ ApplyAI.detectPortal = function () {
   if (host.includes('greenhouse.io')) return 'greenhouse';
   if (host.includes('myworkdayjobs.com')) return 'workday';
   if (host.includes('smartrecruiters.com')) return 'smartrecruiters';
+  if (host.includes('recruitee.com')) return 'recruitee';
   return 'generic';
 };
 
