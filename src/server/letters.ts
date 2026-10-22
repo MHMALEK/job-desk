@@ -4,13 +4,16 @@ export function cleanLetter(text: string) {
 
 export async function complete(
   messages: { role: "system" | "user"; content: string }[],
-  options?: { temperature?: number; timeoutMs?: number },
+  options?: { temperature?: number; timeoutMs?: number; model?: string },
 ) {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) {
     throw new Error("Add OPENROUTER_API_KEY on the server to draft a letter.");
   }
-  const model = process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-5.5";
+  const model =
+    options?.model ||
+    process.env.OPENROUTER_MODEL ||
+    "anthropic/claude-sonnet-5.5";
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: {

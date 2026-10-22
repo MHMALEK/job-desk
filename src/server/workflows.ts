@@ -120,15 +120,20 @@ export function blockedReason(evaluation: Evaluation) {
   return null;
 }
 
-async function ask(user: string, timeoutMs = 90_000) {
+async function ask(user: string, options?: { timeoutMs?: number; model?: string }) {
   const { text, model } = await complete(
     [
       { role: "system", content: SYSTEM },
       { role: "user", content: user },
     ],
-    { timeoutMs },
+    { timeoutMs: options?.timeoutMs ?? 90_000, model: options?.model },
   );
   return { text, model };
+}
+
+/** Cheap/fast model for extension form fill (override with OPENROUTER_MODEL_FILL). */
+function fillModel() {
+  return process.env.OPENROUTER_MODEL_FILL || "openai/gpt-4o-mini";
 }
 
 export async function rankPosting(profile: Profile, job: JobPosting) {
@@ -272,16 +277,12 @@ export async function answerFields(profile: Profile, job: JobPosting, fields: Fi
   let warning: string | null = null;
   if (open.length > 0) {
     try {
-      const { text } = await ask(`Command: answer application form fields.
-Personal data is already filled from the profile. Answer only the remaining fields.
-Use the profile and the posting. If the profile does not answer a question, return null for that field.
-For a cover letter or motivation field, write 250 to 300 words of plain paragraphs in the posting's language.
-
-Form procedure:
-${procedure("skills/08-application-forms.md")}
-
-Cover letter procedure:
-${procedure("skills/06-cover-letter-templates.md")}
+      const { text } = await ask(
+        `Command: answer application form fields (cheap fill model).
+Personal/contact data is already filled from the profile. Answer only the remaining fields.
+Use only facts in the candidate profile and posting. If unknown, return null for that field.
+For cover letter / motivation / "why us" fields: 180–250 words, plain paragraphs, posting language.
+For yes/no or short factual questions: answer briefly from the profile; never invent work rights or employers.
 
 Candidate:
 ${profileText(profile) || "(The profile is almost empty.)"}
@@ -291,7 +292,9 @@ ${jobText(job)}
 Fields:
 ${JSON.stringify(open.map((field) => ({ fieldName: field.fieldName, fieldType: field.fieldType ?? "text", label: field.label ?? field.fieldName })))}
 
-Return JSON: { "answers": { "<fieldName>": "text or null" } }`);
+Return JSON only: { "answers": { "<fieldName>": "text or null" } }`,
+        { timeoutMs: 60_000, model: fillModel() },
+      );
       const parsed = z.object({ answers: z.record(z.string(), z.string().nullable()) }).safeParse(parseModelJson(text));
       if (!parsed.success) throw new Error("The model returned answers the app could not read.");
       for (const field of open) {

@@ -59,7 +59,11 @@ ApplyAI.detectPortal = function () {
 };
 
 ApplyAI.getExtractor = function () {
-  return ApplyAI[ApplyAI.portal];
+  return ApplyAI[ApplyAI.portal] || ApplyAI.generic;
+};
+
+ApplyAI.isKnownPortal = function () {
+  return ApplyAI.portal && ApplyAI.portal !== 'generic' && ApplyAI.portal !== 'smartrecruiters';
 };
 
 let _bannerEl = null;
@@ -111,16 +115,17 @@ ApplyAI.removeBanner = function () {
 };
 
 ApplyAI.startFillFlow = async function () {
-  const ext = ApplyAI.getExtractor();
-  if (!ext) {
-    ApplyAI.showError('Unrecognized job portal.');
-    return;
-  }
-
+  let ext = ApplyAI.getExtractor();
   ApplyAI.jobData = ext.extractJobData();
   ApplyAI.fields = ext.extractFormFields();
 
-  if (ApplyAI.fields.length === 0) {
+  if ((!ApplyAI.fields || ApplyAI.fields.length === 0) && ApplyAI.generic) {
+    ext = ApplyAI.generic;
+    ApplyAI.fields = ext.extractFormFields();
+    ApplyAI.jobData = ext.extractJobData();
+  }
+
+  if (!ApplyAI.fields || ApplyAI.fields.length === 0) {
     ApplyAI.showError('Could not detect form fields on this page.');
     return;
   }
@@ -180,11 +185,20 @@ ApplyAI.startFillFlow = async function () {
 
 async function init() {
   ApplyAI.portal = ApplyAI.detectPortal();
-  const ext = ApplyAI.getExtractor();
-  if (!ext) return;
+  let ext = ApplyAI.getExtractor();
+  let fields = ext.extractFormFields();
 
-  const fields = ext.extractFormFields();
+  // Known ATS with empty extract → try generic field scrape.
+  if ((!fields || fields.length === 0) && ApplyAI.generic) {
+    fields = ApplyAI.generic.extractFormFields();
+    if (fields.length) ext = ApplyAI.generic;
+  }
   if (!fields || fields.length === 0) return;
+
+  // Unknown sites: only surface when the page looks like a job application.
+  if (!ApplyAI.isKnownPortal() && typeof ApplyAI.looksLikeApplyForm === 'function') {
+    if (!ApplyAI.looksLikeApplyForm(fields)) return;
+  }
 
   ApplyAI.fields = fields;
   ApplyAI.jobData = ext.extractJobData();
