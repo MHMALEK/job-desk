@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Job desk",
-  "version": "0.3.3",
-  "description": "Detect job application forms and fill them from your Job desk profile (known ATS + generic pages).",
+  "version": "0.4.0",
+  "description": "AI-map apply forms to your Job desk profile (contact, experience, CV upload) across most ATS and generic pages.",
   "permissions": ["storage", "contextMenus", "tabs"],
   "host_permissions": [
     "https://*.ashbyhq.com/*",

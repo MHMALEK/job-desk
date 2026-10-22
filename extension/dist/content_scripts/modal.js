@@ -186,6 +186,7 @@ ApplyAI.showModal = function (content, fields, callbacks) {
 ApplyAI.setFieldValue = function (selector, value) {
   const el = document.querySelector(selector);
   if (!el) return false;
+  if ((el.type || '').toLowerCase() === 'file') return false;
   const text = value == null ? '' : String(value);
 
   try {
@@ -208,6 +209,41 @@ ApplyAI.setFieldValue = function (selector, value) {
   el.dispatchEvent(new Event('blur', { bubbles: true }));
 
   return true;
+};
+
+/** Attach a resume File to an <input type="file"> via DataTransfer. */
+ApplyAI.setFileValue = function (selector, filePayload) {
+  const el = document.querySelector(selector);
+  if (!el || (el.type || '').toLowerCase() !== 'file' || !filePayload?.base64) return false;
+  try {
+    const binary = Uint8Array.from(atob(filePayload.base64), (c) => c.charCodeAt(0));
+    const file = new File([binary], filePayload.fileName || 'resume.pdf', {
+      type: filePayload.mimeType || 'application/pdf',
+    });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    el.files = dt.files;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+ApplyAI.applyFillResponse = function (response, fields) {
+  let filled = 0;
+  (fields || []).forEach((f) => {
+    if (f.fieldType === 'file') {
+      if (response.resume && ApplyAI.setFileValue(f.selector, response.resume)) filled += 1;
+      return;
+    }
+    const val = response.content?.[f.fieldName];
+    if (val !== null && val !== undefined && String(val).length) {
+      if (ApplyAI.setFieldValue(f.selector, String(val))) filled += 1;
+    }
+  });
+  return filled;
 };
 
 ApplyAI.showError = function (message) {

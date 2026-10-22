@@ -199,7 +199,7 @@ Candidate:
 ${profileText(profile) || "(The profile is almost empty. Do not invent a career.)"}
 
 ${jobText(job)}`,
-    120_000,
+    { timeoutMs: 120_000 },
   );
   const parsed = z
     .object({
@@ -234,27 +234,45 @@ Submitted letter:
 ${submitted.letter || "(No letter has been prepared.)"}
 
 Return JSON: { "prep": "the prep pack" }`,
-    120_000,
+    { timeoutMs: 120_000 },
   );
   const parsed = z.object({ prep: z.string().min(40) }).safeParse(parseModelJson(text));
   if (!parsed.success) throw new Error("The model returned an empty interview pack.");
   return { prep: parsed.data.prep.trim(), model };
 }
 
-export type FillField = { fieldName: string; fieldType?: string; label?: string };
+export type FillField = {
+  fieldName: string;
+  fieldType?: string;
+  label?: string;
+  options?: string[];
+};
+
+function yearsOfExperience(profile: Profile) {
+  const years = profile.experience
+    .map((job) => parseInt(String(job.start).match(/(19|20)\d{2}/)?.[0] ?? "", 10))
+    .filter((year) => Number.isFinite(year) && year > 1970);
+  if (!years.length) return null;
+  const earliest = Math.min(...years);
+  const span = Math.max(0, new Date().getFullYear() - earliest);
+  return span > 0 ? String(span) : null;
+}
 
 function contactValue(fieldName: string, profile: Profile, label = "") {
-  const key = `${fieldName} ${label}`.toLowerCase().trim();
+  const baseName = fieldName.replace(/__\d+$/, "").toLowerCase();
+  const key = `${baseName} ${label}`.toLowerCase().trim();
   const parts = profile.name.trim().split(/\s+/).filter(Boolean);
   const first = parts[0] ?? "";
   const last = parts.length > 1 ? parts.slice(1).join(" ") : "";
+  const latest = profile.experience[0];
   if (/\buser\s*name\b|username|login/.test(key)) return null;
+  if (/resume|curriculum|vitae|\bcv\b|attach.*(file|document)|upload.*(file|document)/.test(key)) return null;
   if (/\bfirst\b|\bgiven\b/.test(key) && /\bname\b/.test(key)) return first || null;
   if (/\b(last|family|surname)\b/.test(key) && /\bname\b/.test(key)) return last || null;
   if (
-    /^(name|full_?name)$/.test(fieldName.toLowerCase()) ||
+    /^(name|full_?name)$/.test(baseName) ||
     /\bfull\s*name\b|\byour\s*name\b|\bcandidate\s*name\b/.test(key) ||
-    (/\bname\b/.test(key) && !/\b(first|last|family|surname|company|file|user)\b/.test(key))
+    (/\bname\b/.test(key) && !/\b(first|last|family|surname|company|file|user|school|university)\b/.test(key))
   ) {
     return profile.name.trim() || null;
   }
@@ -263,33 +281,56 @@ function contactValue(fieldName: string, profile: Profile, label = "") {
   if (/\blinkedin\b/.test(key)) return profile.linkedin || null;
   if (/\bgithub\b/.test(key)) return profile.github || null;
   if (/\bwebsite\b|\bportfolio\b/.test(key)) return profile.website || null;
-  if (/\blocation\b|\bcity\b/.test(key)) return profile.location || null;
+  if (/\blocation\b|\bcity\b|\bwhere.*(live|based)\b/.test(key)) return profile.location || null;
+  if (/\b(current|present|latest).*(title|role|position)\b|\bjob\s*title\b|\bheadline\b/.test(key)) {
+    return latest?.role || profile.headline || null;
+  }
+  if (/\b(current|present|latest).*(company|employer)\b|\bemployer\b/.test(key)) {
+    return latest?.company || null;
+  }
+  if (/\byears?\s*(of\s*)?experience\b|\bexperience\s*(in\s*)?years\b/.test(key)) {
+    return yearsOfExperience(profile);
+  }
+  if (/\bskills?\b|\btechnologies\b|\btech\s*stack\b/.test(key) && profile.skills.length) {
+    return profile.skills.join(", ");
+  }
+  if (/\beducation\b|\bdegree\b|\buniversity\b|\bschool\b/.test(key) && profile.education.length) {
+    return profile.education.join("; ");
+  }
+  if (/\bsummary\b|\babout\s*(me|you)\b|\bbio\b|\bprofile\b/.test(key) && profile.summary) {
+    return profile.summary;
+  }
   return null;
 }
 
 export async function answerFields(profile: Profile, job: JobPosting, fields: FillField[]) {
   const content: Record<string, string | null> = {};
-  // Fast path from profile using field name + visible label.
-  for (const field of fields) {
+  // Skip file inputs here — resume bytes are attached separately.
+  const textFields = fields.filter((field) => (field.fieldType ?? "text") !== "file");
+  for (const field of textFields) {
     const direct = contactValue(field.fieldName, profile, field.label ?? "");
     if (direct) content[field.fieldName] = direct;
   }
-  const open = fields.filter((field) => content[field.fieldName] == null);
+  const open = textFields.filter((field) => content[field.fieldName] == null);
   let warning: string | null = null;
 
-  // Always ask the model to map remaining (and any ambiguous) fields from the profile.
-  if (open.length > 0 || fields.length > 0) {
+  // Always ask the cheap model to map every field from the full profile.
+  if (textFields.length > 0) {
     try {
       const { text } = await ask(
-        `Command: map application form fields to the candidate profile (cheap fill model).
-For EVERY field below, pick the best value from the candidate profile / posting.
-Match by the human-readable label (not only fieldName — fieldName may be a UUID).
+        `Command: map EVERY application form field to the candidate profile (cheap fill model).
+Match by the human-readable label (fieldName may be a UUID or field_0).
 Rules:
-- Name / full name → candidate name
-- Email → email, Phone → phone, Location/city → location, LinkedIn/GitHub/website → those URLs
-- Cover letter / motivation / "why us" → 180–250 words, plain paragraphs, posting language
-- If the profile does not support an answer, return null (do not invent employers, visas, or salary)
+- Name / full name → candidate name; first/last name → split name
+- Email, phone, location/city, LinkedIn, GitHub, website → matching profile fields
+- Current title/role/company → latest experience entry
+- Years of experience → compute from experience start years when possible
+- Skills / education / summary / about → use those profile sections
+- Cover letter / motivation / "why us" / "tell us about yourself" → 180–250 words, plain paragraphs, posting language, grounded only in the profile
+- For select fields, pick ONE value that exactly matches an option when options are provided
+- If the profile cannot support an answer (visa, salary, illegal questions, unknown), return null — never invent employers, dates, or credentials
 - Return a value for each fieldName key exactly as given
+- Ignore file/resume upload fields (handled separately)
 
 Candidate:
 ${profileText(profile) || "(The profile is almost empty.)"}
@@ -297,17 +338,31 @@ ${profileText(profile) || "(The profile is almost empty.)"}
 ${jobText(job)}
 
 Fields:
-${JSON.stringify(fields.map((field) => ({ fieldName: field.fieldName, fieldType: field.fieldType ?? "text", label: field.label ?? field.fieldName })))}
+${JSON.stringify(
+          textFields.map((field) => ({
+            fieldName: field.fieldName,
+            fieldType: field.fieldType ?? "text",
+            label: field.label ?? field.fieldName,
+            options: field.options?.slice(0, 40) ?? undefined,
+          })),
+        )}
 
 Return JSON only: { "answers": { "<fieldName>": "text or null" } }`,
-        { timeoutMs: 60_000, model: fillModel() },
+        { timeoutMs: 90_000, model: fillModel() },
       );
       const parsed = z.object({ answers: z.record(z.string(), z.string().nullable()) }).safeParse(parseModelJson(text));
       if (!parsed.success) throw new Error("The model returned answers the app could not read.");
-      for (const field of fields) {
+      for (const field of textFields) {
         const fromModel = parsed.data.answers[field.fieldName];
         if (content[field.fieldName]) continue; // keep high-confidence contact matches
-        content[field.fieldName] = fromModel ?? null;
+        const value = fromModel ?? null;
+        if (field.options?.length && value) {
+          const hit = field.options.find((option) => option.toLowerCase() === value.toLowerCase())
+            ?? field.options.find((option) => option.toLowerCase().includes(value.toLowerCase()) || value.toLowerCase().includes(option.toLowerCase()));
+          content[field.fieldName] = hit ?? null;
+        } else {
+          content[field.fieldName] = value;
+        }
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "The open questions were not answered.";

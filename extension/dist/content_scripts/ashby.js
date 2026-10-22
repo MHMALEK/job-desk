@@ -3,7 +3,6 @@ self.ApplyAI = self.ApplyAI || {};
 function ashbyFieldLabel(el) {
   const entry = el.closest('.ashby-application-form-field-entry, [class*="fieldEntry"]');
   if (entry) {
-    // First meaningful line in the field entry (usually the question title).
     const clone = entry.cloneNode(true);
     clone.querySelectorAll('input, textarea, select, button, [class*="input"]').forEach((n) => n.remove());
     const text = (clone.textContent || '').replace(/\s+/g, ' ').trim();
@@ -14,7 +13,16 @@ function ashbyFieldLabel(el) {
   if (/_systemfield_name/i.test(el.name || el.id || '')) return 'Name';
   if (/_systemfield_email/i.test(el.name || el.id || '')) return 'Email';
   if (/_systemfield_phone/i.test(el.name || el.id || '')) return 'Phone';
+  if ((el.type || '') === 'file') return 'Resume / CV';
   return (el.getAttribute('aria-label') || el.placeholder || el.name || el.id || '').trim();
+}
+
+function ashbySelectOptions(el) {
+  if (el.tagName !== 'SELECT') return undefined;
+  const options = [...el.options]
+    .map((opt) => (opt.textContent || opt.value || '').trim())
+    .filter((text) => text && !/^select(\s|$)/i.test(text));
+  return options.length ? options.slice(0, 60) : undefined;
 }
 
 ApplyAI.ashby = {
@@ -56,19 +64,24 @@ ApplyAI.ashby = {
       || document.body;
 
     const processed = new Set();
-    root.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="file"]):not([type="checkbox"]):not([type="radio"]), textarea, select').forEach((el) => {
+    root.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]), textarea, select').forEach((el) => {
       if (processed.has(el)) return;
       processed.add(el);
       if ((el.name || '').includes('recaptcha') || (el.id || '').includes('recaptcha')) return;
 
-      const label = ashbyFieldLabel(el);
+      const type = (el.getAttribute('type') || el.tagName.toLowerCase()).toLowerCase();
+      let label = ashbyFieldLabel(el);
+      if (type === 'file' && (!label || /type here|start typing|hello@example|choose|browse/i.test(label))) {
+        label = 'Resume / CV';
+      }
       if (!label || /type here|start typing|hello@example/i.test(label)) {
-        // Still keep system fields even if placeholder-like.
-        if (!/_systemfield_/i.test(el.name || el.id || '')) return;
+        if (!/_systemfield_/i.test(el.name || el.id || '') && type !== 'file') return;
       }
 
-      let fieldName = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-      if (/_systemfield_name/i.test(el.name || el.id || '') || /^name$/i.test(label) || /full.?name/i.test(label)) {
+      let fieldName = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `field_${fields.length}`;
+      if (type === 'file' || /resume|curriculum|\bcv\b/i.test(label)) {
+        fieldName = 'resume';
+      } else if (/_systemfield_name/i.test(el.name || el.id || '') || /^name$/i.test(label) || /full.?name/i.test(label)) {
         fieldName = 'full_name';
       } else if (/_systemfield_email/i.test(el.name || el.id || '') || el.type === 'email' || /^email$/i.test(label)) {
         fieldName = 'email';
@@ -82,15 +95,16 @@ ApplyAI.ashby = {
         fieldName = 'cover_letter';
       }
 
-      // Keep selector unique even when fieldName is normalized.
       fields.push({
-        fieldName,
-        fieldType: el.tagName.toLowerCase() === 'textarea' ? 'textarea'
-          : el.tagName.toLowerCase() === 'select' ? 'select'
-            : el.type || 'text',
+        fieldName: `${fieldName}__${fields.length}`,
+        fieldType: type === 'file' ? 'file'
+          : el.tagName.toLowerCase() === 'textarea' ? 'textarea'
+            : el.tagName.toLowerCase() === 'select' ? 'select'
+              : el.type || 'text',
         selector: ApplyAI.utils.getUniqueSelector(el),
         isRequired: el.required || el.getAttribute('aria-required') === 'true',
         label: label.slice(0, 160),
+        options: ashbySelectOptions(el),
       });
     });
 

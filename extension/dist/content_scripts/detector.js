@@ -114,15 +114,33 @@ ApplyAI.removeBanner = function () {
   }
 };
 
+ApplyAI.ensureUniqueFields = function (fields) {
+  return (fields || []).map((field, index) => ({
+    ...field,
+    fieldName: /__\d+$/.test(field.fieldName || '')
+      ? field.fieldName
+      : `${field.fieldName || 'field'}__${index}`,
+  }));
+};
+
 ApplyAI.startFillFlow = async function () {
   let ext = ApplyAI.getExtractor();
   ApplyAI.jobData = ext.extractJobData();
-  ApplyAI.fields = ext.extractFormFields();
+  ApplyAI.fields = ApplyAI.ensureUniqueFields(ext.extractFormFields());
 
   if ((!ApplyAI.fields || ApplyAI.fields.length === 0) && ApplyAI.generic) {
     ext = ApplyAI.generic;
-    ApplyAI.fields = ext.extractFormFields();
+    ApplyAI.fields = ApplyAI.ensureUniqueFields(ext.extractFormFields());
     ApplyAI.jobData = ext.extractJobData();
+  }
+
+  // Merge any file inputs the ATS scraper skipped.
+  if (ApplyAI.generic && ApplyAI.fields?.length) {
+    const seen = new Set(ApplyAI.fields.map((f) => f.selector));
+    const extras = ApplyAI.generic.extractFormFields().filter((f) => f.fieldType === 'file' && !seen.has(f.selector));
+    if (extras.length) {
+      ApplyAI.fields = ApplyAI.ensureUniqueFields([...ApplyAI.fields, ...extras]);
+    }
   }
 
   if (!ApplyAI.fields || ApplyAI.fields.length === 0) {
@@ -131,7 +149,11 @@ ApplyAI.startFillFlow = async function () {
   }
 
   const { settings } = await chrome.storage.local.get('settings');
-  ApplyAI.settings = settings || {};
+  // Always auto-fill from profile; modal is optional review only when autoFill is explicitly false.
+  ApplyAI.settings = { autoDetect: true, autoFill: true, includeCoverLetter: true, ...(settings || {}) };
+  if (ApplyAI.settings.autoFill !== false) ApplyAI.settings.autoFill = true;
+
+  ApplyAI.showToast('Mapping form fields to your profile…', 8000);
 
   chrome.runtime.sendMessage({
     action: 'generate_content',
@@ -152,7 +174,7 @@ ApplyAI.startFillFlow = async function () {
       ApplyAI.showError(response.error);
       return;
     }
-    if (response.warning) ApplyAI.showToast(response.warning);
+    if (response.warning) ApplyAI.showToast(response.warning, 6000);
     if (response.applicationUrl) {
       try {
         chrome.storage.session.set({
@@ -164,15 +186,16 @@ ApplyAI.startFillFlow = async function () {
       } catch (_) {}
     }
 
-    if (ApplyAI.settings.autoFill) {
-      ApplyAI.fields.forEach(f => {
-        const val = response.content[f.fieldName];
-        if (val !== null && val !== undefined) {
-          ApplyAI.setFieldValue(f.selector, String(val));
-        }
-      });
-      const filledCount = Object.keys(response.content).filter(k => response.content[k] !== null).length;
-      ApplyAI.showToast(`Job desk filled ${filledCount} fields. Review, then use the site’s submit button.`);
+    if (ApplyAI.settings.autoFill !== false) {
+      const filledCount = ApplyAI.applyFillResponse
+        ? ApplyAI.applyFillResponse(response, ApplyAI.fields)
+        : 0;
+      ApplyAI.showToast(
+        filledCount
+          ? `Job desk filled ${filledCount} fields${response.resume ? ' (including CV)' : ''}. Review, then submit.`
+          : 'Job desk got answers but could not write them into the page. Try reloading the tab.',
+        5000,
+      );
     } else {
       ApplyAI.showModal(response.content, ApplyAI.fields, {
         onRegenerate() {

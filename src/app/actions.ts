@@ -39,6 +39,41 @@ export async function saveProfile(formData: FormData) {
   return { ok: true };
 }
 
+export async function uploadResume(formData: FormData) {
+  const { db, user } = await requireUser();
+  const file = formData.get("resume");
+  if (!(file instanceof File) || file.size < 1) return { error: "Choose a resume file (PDF or DOCX)." };
+  if (file.size > 8 * 1024 * 1024) return { error: "Resume must be under 8 MB." };
+  const mimeType = file.type || "application/octet-stream";
+  if (!/pdf|msword|officedocument|plain|rtf/.test(mimeType) && !/\.(pdf|docx?|txt|rtf)$/i.test(file.name)) {
+    return { error: "Upload a PDF, DOC, DOCX, or TXT resume." };
+  }
+  try {
+    const { saveResume } = await import("@/server/resume");
+    const meta = await saveResume(db, user.id, {
+      fileName: file.name || "resume.pdf",
+      mimeType,
+      bytes: Buffer.from(await file.arrayBuffer()),
+    });
+    revalidatePath("/profile");
+    return { ok: true, resume: meta };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not upload the resume." };
+  }
+}
+
+export async function removeResume() {
+  const { db, user } = await requireUser();
+  try {
+    const { deleteResume } = await import("@/server/resume");
+    await deleteResume(db, user.id);
+    revalidatePath("/profile");
+    return { ok: true };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not remove the resume." };
+  }
+}
+
 export async function saveApplication(formData: FormData) {
   const { db, user } = await requireUser();
   const parsed = ApplicationInputSchema.safeParse({

@@ -61,6 +61,7 @@ async function fill(payload, sender) {
   return {
     success: true,
     content: body.content || {},
+    resume: body.resume || null,
     warning: body.warning || "",
     applicationId: body.applicationId || null,
     applicationUrl: body.applicationUrl || null,

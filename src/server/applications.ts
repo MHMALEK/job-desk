@@ -353,6 +353,24 @@ export async function fillFromPage(
     if (adText.length < 40) adText = `${adText}\n\nSaved from the Job desk extension.`;
   }
   const { content, warning } = await answerFields(profile, { company, role, adText }, input.fields);
+
+  const { isResumeField, loadResume } = await import("@/server/resume");
+  const resumeFields = input.fields.filter((field) => isResumeField(field));
+  let resume: Awaited<ReturnType<typeof loadResume>> = null;
+  let fillWarning = warning;
+  if (resumeFields.length) {
+    resume = await loadResume(db, userId);
+    if (resume) {
+      for (const field of resumeFields) {
+        content[field.fieldName] = resume.fileName;
+      }
+    } else {
+      fillWarning = [warning, "No CV on your Job desk profile — upload one under Profile to auto-attach resumes."]
+        .filter(Boolean)
+        .join(" ");
+    }
+  }
+
   let applicationId: string | null = null;
   try {
     const created = await createApplication(db, userId, {
@@ -378,7 +396,10 @@ export async function fillFromPage(
   const apiBase = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3200";
   return {
     content,
-    warning,
+    warning: fillWarning,
+    resume: resume
+      ? { fileName: resume.fileName, mimeType: resume.mimeType, base64: resume.base64 }
+      : null,
     applicationId,
     applicationUrl: applicationId ? `${apiBase}/applications/${applicationId}` : null,
   };

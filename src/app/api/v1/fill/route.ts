@@ -19,6 +19,7 @@ const Body = z.object({
         fieldName: z.string(),
         fieldType: z.string().optional(),
         label: z.string().optional(),
+        options: z.array(z.string()).optional(),
       }),
     )
     .default([]),

@@ -1,6 +1,6 @@
 self.ApplyAI = self.ApplyAI || {};
 
-const SKIP_TYPES = new Set(['hidden', 'submit', 'button', 'file', 'checkbox', 'radio', 'password', 'image', 'reset']);
+const SKIP_TYPES = new Set(['hidden', 'submit', 'button', 'checkbox', 'radio', 'password', 'image', 'reset']);
 const SKIP_LABEL = /password|search|subscribe|newsletter|captcha|csrf|otp|verification.?code|username.?to.?log/i;
 
 function fieldLabel(el, root) {
@@ -8,7 +8,7 @@ function fieldLabel(el, root) {
     ? root.querySelector(`label[for="${CSS.escape(el.id)}"]`)
     : null;
   const near = el.closest(
-    '.field, .form-group, .form-field, .field-wrapper, .input-wrapper, [class*="Field"], [class*="question"]',
+    '.field, .form-group, .form-field, .field-wrapper, .input-wrapper, [class*="Field"], [class*="question"], [class*="ashby-application-form-field"]',
   )?.querySelector('label, .label, .field-label, legend, [class*="label"]');
   return (
     byFor?.textContent?.trim() ||
@@ -21,6 +21,14 @@ function fieldLabel(el, root) {
   ).replace(/\s+/g, ' ').trim();
 }
 
+function selectOptions(el) {
+  if (el.tagName !== 'SELECT') return undefined;
+  const options = [...el.options]
+    .map((opt) => (opt.textContent || opt.value || '').trim())
+    .filter((text) => text && !/^select(\s|$)/i.test(text) && text !== '—');
+  return options.length ? options.slice(0, 60) : undefined;
+}
+
 function collectFields(root) {
   const fields = [];
   const processed = new Set();
@@ -30,18 +38,22 @@ function collectFields(root) {
     const type = (el.getAttribute('type') || el.tagName.toLowerCase()).toLowerCase();
     if (SKIP_TYPES.has(type)) return;
     if (el.disabled || el.readOnly) return;
-    if (el.offsetParent === null && el.type !== 'hidden') {
-      // skip likely invisible UI chrome, but allow textarea in collapsed sections
+    if ((el.name || '').includes('recaptcha') || (el.id || '').includes('recaptcha')) return;
+    if (el.offsetParent === null && el.type !== 'hidden' && el.type !== 'file') {
       if (el.tagName !== 'TEXTAREA') return;
     }
 
-    const label = fieldLabel(el, root);
+    let label = fieldLabel(el, root);
+    if (type === 'file' && (!label || /choose|browse|upload file/i.test(label))) {
+      label = 'Resume / CV';
+    }
     if (!label || SKIP_LABEL.test(label)) return;
 
-    let fieldName = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    let fieldName = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `field_${fields.length}`;
     const rawName = (el.name || '').toLowerCase();
     const auto = (el.getAttribute('autocomplete') || '').toLowerCase();
-    if (auto === 'email' || type === 'email' || /e-?mail/.test(label)) fieldName = 'email';
+    if (type === 'file' || /resume|curriculum|\bcv\b/i.test(label)) fieldName = 'resume';
+    else if (auto === 'email' || type === 'email' || /e-?mail/.test(label)) fieldName = 'email';
     else if (auto === 'tel' || type === 'tel' || /phone|mobile/.test(label)) fieldName = 'phone';
     else if (auto === 'name' || /full.?name|your.?name|^name$/i.test(label)) fieldName = 'full_name';
     else if (auto === 'given-name' || /first.?name|given.?name/i.test(label)) fieldName = 'first_name';
@@ -52,14 +64,19 @@ function collectFields(root) {
     else if (/^candidate\.email$/i.test(el.name || '')) fieldName = 'email';
     else if (/^candidate\.phone$/i.test(el.name || '')) fieldName = 'phone';
 
+    // Unique key so answers never collide when two fields normalize the same way.
+    const uniqueName = `${fieldName}__${fields.length}`;
+
     fields.push({
-      fieldName,
-      fieldType: el.tagName.toLowerCase() === 'textarea' ? 'textarea'
-        : el.tagName.toLowerCase() === 'select' ? 'select'
-          : el.type || 'text',
+      fieldName: uniqueName,
+      fieldType: type === 'file' ? 'file'
+        : el.tagName.toLowerCase() === 'textarea' ? 'textarea'
+          : el.tagName.toLowerCase() === 'select' ? 'select'
+            : el.type || 'text',
       selector: ApplyAI.utils.getUniqueSelector(el),
       isRequired: el.required || el.getAttribute('aria-required') === 'true',
       label: label.slice(0, 160),
+      options: selectOptions(el),
     });
   });
   return fields;
@@ -109,7 +126,7 @@ ApplyAI.looksLikeApplyForm = function (fields) {
   const hasEmail = fields.some((f) => f.fieldType === 'email' || /e-?mail/.test(f.fieldName) || /e-?mail/.test(f.label));
   const hasName = /full_?name|first_?name|last_?name|(^| )name( |$)/.test(labels);
   const hasPhone = /phone|mobile|tel/.test(labels);
-  const hasResume = !!document.querySelector('input[type="file"]');
+  const hasResume = fields.some((f) => f.fieldType === 'file') || !!document.querySelector('input[type="file"]');
   const hasEssay = fields.some((f) => f.fieldType === 'textarea' || /cover|motivation|why|experience|about/.test(f.fieldName));
   const loginLike = /sign in|log in|password/.test(body) && fields.length <= 3 && !hasResume;
 
