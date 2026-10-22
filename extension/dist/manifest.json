@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Job desk",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Detect job application forms and fill them from your Job desk profile (known ATS + generic pages).",
   "permissions": ["storage", "contextMenus", "tabs"],
   "host_permissions": [

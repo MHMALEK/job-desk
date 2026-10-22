@@ -243,46 +243,53 @@ Return JSON: { "prep": "the prep pack" }`,
 
 export type FillField = { fieldName: string; fieldType?: string; label?: string };
 
-function contactValue(fieldName: string, profile: Profile) {
-  const key = fieldName.toLowerCase();
+function contactValue(fieldName: string, profile: Profile, label = "") {
+  const key = `${fieldName} ${label}`.toLowerCase().trim();
   const parts = profile.name.trim().split(/\s+/).filter(Boolean);
   const first = parts[0] ?? "";
   const last = parts.length > 1 ? parts.slice(1).join(" ") : "";
-  if (/first|given/.test(key) && /name/.test(key)) return first || null;
-  if (/(last|family|surname)/.test(key) && /name/.test(key)) return last || null;
+  if (/\buser\s*name\b|username|login/.test(key)) return null;
+  if (/\bfirst\b|\bgiven\b/.test(key) && /\bname\b/.test(key)) return first || null;
+  if (/\b(last|family|surname)\b/.test(key) && /\bname\b/.test(key)) return last || null;
   if (
-    key === "name" ||
-    /full.?name|your.?name|candidate.?name/.test(key) ||
-    (/(^|_)name$/.test(key) && !/(first|last|family|surname|company|user|file|user_?name)/.test(key))
+    /^(name|full_?name)$/.test(fieldName.toLowerCase()) ||
+    /\bfull\s*name\b|\byour\s*name\b|\bcandidate\s*name\b/.test(key) ||
+    (/\bname\b/.test(key) && !/\b(first|last|family|surname|company|file|user)\b/.test(key))
   ) {
     return profile.name.trim() || null;
   }
-  if (/e-?mail/.test(key)) return profile.email || null;
-  if (/phone|mobile|tel/.test(key)) return profile.phone || null;
-  if (/linkedin/.test(key)) return profile.linkedin || null;
-  if (/github/.test(key)) return profile.github || null;
-  if (/website|portfolio/.test(key)) return profile.website || null;
-  if (/location|city/.test(key)) return profile.location || null;
+  if (/\be-?mail\b/.test(key)) return profile.email || null;
+  if (/\bphone\b|\bmobile\b|\btel\b/.test(key)) return profile.phone || null;
+  if (/\blinkedin\b/.test(key)) return profile.linkedin || null;
+  if (/\bgithub\b/.test(key)) return profile.github || null;
+  if (/\bwebsite\b|\bportfolio\b/.test(key)) return profile.website || null;
+  if (/\blocation\b|\bcity\b/.test(key)) return profile.location || null;
   return null;
 }
 
 export async function answerFields(profile: Profile, job: JobPosting, fields: FillField[]) {
   const content: Record<string, string | null> = {};
-  const open: FillField[] = [];
+  // Fast path from profile using field name + visible label.
   for (const field of fields) {
-    const direct = contactValue(field.fieldName, profile);
+    const direct = contactValue(field.fieldName, profile, field.label ?? "");
     if (direct) content[field.fieldName] = direct;
-    else open.push(field);
   }
+  const open = fields.filter((field) => content[field.fieldName] == null);
   let warning: string | null = null;
-  if (open.length > 0) {
+
+  // Always ask the model to map remaining (and any ambiguous) fields from the profile.
+  if (open.length > 0 || fields.length > 0) {
     try {
       const { text } = await ask(
-        `Command: answer application form fields (cheap fill model).
-Personal/contact data is already filled from the profile. Answer only the remaining fields.
-Use only facts in the candidate profile and posting. If unknown, return null for that field.
-For cover letter / motivation / "why us" fields: 180–250 words, plain paragraphs, posting language.
-For yes/no or short factual questions: answer briefly from the profile; never invent work rights or employers.
+        `Command: map application form fields to the candidate profile (cheap fill model).
+For EVERY field below, pick the best value from the candidate profile / posting.
+Match by the human-readable label (not only fieldName — fieldName may be a UUID).
+Rules:
+- Name / full name → candidate name
+- Email → email, Phone → phone, Location/city → location, LinkedIn/GitHub/website → those URLs
+- Cover letter / motivation / "why us" → 180–250 words, plain paragraphs, posting language
+- If the profile does not support an answer, return null (do not invent employers, visas, or salary)
+- Return a value for each fieldName key exactly as given
 
 Candidate:
 ${profileText(profile) || "(The profile is almost empty.)"}
@@ -290,15 +297,17 @@ ${profileText(profile) || "(The profile is almost empty.)"}
 ${jobText(job)}
 
 Fields:
-${JSON.stringify(open.map((field) => ({ fieldName: field.fieldName, fieldType: field.fieldType ?? "text", label: field.label ?? field.fieldName })))}
+${JSON.stringify(fields.map((field) => ({ fieldName: field.fieldName, fieldType: field.fieldType ?? "text", label: field.label ?? field.fieldName })))}
 
 Return JSON only: { "answers": { "<fieldName>": "text or null" } }`,
         { timeoutMs: 60_000, model: fillModel() },
       );
       const parsed = z.object({ answers: z.record(z.string(), z.string().nullable()) }).safeParse(parseModelJson(text));
       if (!parsed.success) throw new Error("The model returned answers the app could not read.");
-      for (const field of open) {
-        content[field.fieldName] = parsed.data.answers[field.fieldName] ?? null;
+      for (const field of fields) {
+        const fromModel = parsed.data.answers[field.fieldName];
+        if (content[field.fieldName]) continue; // keep high-confidence contact matches
+        content[field.fieldName] = fromModel ?? null;
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "The open questions were not answered.";
@@ -308,7 +317,9 @@ Return JSON only: { "answers": { "<fieldName>": "text or null" } }`,
         message.includes("OPENROUTER_API_KEY")
           ? "Contact fields came from your profile. Add OPENROUTER_API_KEY on the server to draft cover-letter and open questions."
           : message;
-      for (const field of open) content[field.fieldName] = null;
+      for (const field of open) {
+        if (content[field.fieldName] == null) content[field.fieldName] = null;
+      }
     }
   }
   return { content, warning };
