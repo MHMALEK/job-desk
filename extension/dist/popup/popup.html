@@ -4,25 +4,31 @@
     <meta charset="utf-8" />
     <title>Job desk</title>
     <style>
-      body { margin: 0; width: 300px; font: 13px/1.4 system-ui, sans-serif; color: #1c1917; background: #f6f4ef; }
+      body { margin: 0; width: 320px; font: 13px/1.4 system-ui, sans-serif; color: #1c1917; background: #f6f4ef; }
       main { padding: 14px; }
       h1 { margin: 0; font-size: 15px; }
       p { margin: 6px 0 0; color: #57534e; }
+      .hint { background: #e7e5e4; border-radius: 8px; padding: 8px 10px; margin-top: 10px; color: #292524; }
       label { display: block; margin-top: 10px; }
       input { width: 100%; box-sizing: border-box; margin-top: 4px; border: 1px solid #d6d3d1; border-radius: 8px; padding: 7px 8px; font: inherit; }
-      button { margin-top: 12px; width: 100%; border: 0; border-radius: 8px; background: #1f4d3a; color: white; padding: 8px 10px; font: inherit; cursor: pointer; }
-      button.secondary { background: #44403c; margin-top: 8px; }
+      button { margin-top: 10px; width: 100%; border: 0; border-radius: 8px; background: #1f4d3a; color: white; padding: 8px 10px; font: inherit; cursor: pointer; }
+      button.secondary { background: #44403c; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      #status { margin-top: 8px; font-size: 12px; color: #1f4d3a; }
+      #message { margin-top: 8px; }
     </style>
   </head>
   <body>
     <main>
       <h1>Job desk</h1>
-      <p>Detects apply forms on careers sites (not only Greenhouse/Lever). Contact fields come from your profile; open questions use a cheap model on the server.</p>
+      <p class="hint">This window is only settings. On a job <strong>apply</strong> page you should see a green bar at the top: “Fill from profile”.</p>
+      <p id="status">Checking…</p>
       <form>
-        <label>Address <input id="apiBase" type="url" required value="https://job-desk-ochre.vercel.app" /></label>
-        <label>Token <input id="token" type="password" autocomplete="off" /></label>
+        <label>Job desk address <input id="apiBase" type="url" required value="https://job-desk-ochre.vercel.app" /></label>
+        <label>Token <input id="token" type="password" autocomplete="off" placeholder="From Settings → create token" /></label>
         <button type="submit">Save</button>
       </form>
+      <button type="button" class="secondary" id="fillTab">Fill this tab now</button>
       <button type="button" class="secondary" id="grantSites">Allow on all websites</button>
       <p id="message"></p>
     </main>

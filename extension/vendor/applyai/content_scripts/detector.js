@@ -186,6 +186,16 @@ ApplyAI.startFillFlow = async function () {
 async function init() {
   ApplyAI.portal = ApplyAI.detectPortal();
   let ext = ApplyAI.getExtractor();
+
+  // Ashby (and similar) show Overview first — open the Application step.
+  if (ext && typeof ext.openApplicationStep === 'function') {
+    const clicked = ext.openApplicationStep();
+    if (clicked) {
+      scheduleInit(800);
+      return;
+    }
+  }
+
   let fields = ext.extractFormFields();
 
   // Known ATS with empty extract → try generic field scrape.
@@ -222,14 +232,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       ApplyAI.startFillFlow();
       sendResponse({ success: true });
       break;
-    case 'get_page_info':
+    case 'open_application_step': {
+      const ext = ApplyAI.getExtractor();
+      const clicked = !!(ext && typeof ext.openApplicationStep === 'function' && ext.openApplicationStep());
+      if (clicked) scheduleInit(900);
+      else scheduleInit(200);
+      sendResponse({ clicked });
+      break;
+    }
+    case 'get_page_info': {
+      // Re-scan so popup sees fields after SPA navigation.
+      ApplyAI.portal = ApplyAI.detectPortal();
+      const ext = ApplyAI.getExtractor();
+      let fields = ext.extractFormFields();
+      if ((!fields || !fields.length) && ApplyAI.generic) fields = ApplyAI.generic.extractFormFields();
+      ApplyAI.fields = fields;
+      ApplyAI.jobData = ext.extractJobData();
       sendResponse({
         portal: ApplyAI.portal,
         jobData: ApplyAI.jobData || null,
         fields: ApplyAI.fields || [],
-        isApplicationPage: !!(ApplyAI.fields && ApplyAI.fields.length > 0)
+        isApplicationPage: !!(ApplyAI.fields && ApplyAI.fields.length > 0),
+        url: location.href,
       });
       break;
+    }
   }
 });
 
