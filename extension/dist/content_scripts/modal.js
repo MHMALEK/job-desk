@@ -186,26 +186,26 @@ ApplyAI.showModal = function (content, fields, callbacks) {
 ApplyAI.setFieldValue = function (selector, value) {
   const el = document.querySelector(selector);
   if (!el) return false;
+  const text = value == null ? '' : String(value);
 
   try {
-    const proto = Object.getPrototypeOf(el);
-    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-    if (setter) {
-      setter.call(el, value);
-    } else {
-      el.value = value;
-    }
+    // Prefer the native HTML*Element setter so React controlled inputs update.
+    const tag = el.tagName;
+    const proto =
+      tag === 'TEXTAREA' ? HTMLTextAreaElement.prototype
+        : tag === 'SELECT' ? HTMLSelectElement.prototype
+          : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+      || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
+    if (setter) setter.call(el, text);
+    else el.value = text;
   } catch {
-    el.value = value;
+    el.value = text;
   }
 
-  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true, data: text, inputType: 'insertText' }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
   el.dispatchEvent(new Event('blur', { bubbles: true }));
-
-  if (el.tagName === 'SELECT') {
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-  }
 
   return true;
 };
